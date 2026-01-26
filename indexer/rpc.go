@@ -68,7 +68,7 @@ func (idx *Indexer) FetchLogs(ctx context.Context, from, to uint64, errCh chan<-
 }
 
 func FetchRange(ctx context.Context, client *ethclient.Client, address common.Address) (blockRange, error) {
-	latest, err := LatestBlock(ctx, client)
+	latest, err := latestBlock(ctx, client)
 	if err != nil {
 		return blockRange{}, err
 	}
@@ -99,7 +99,7 @@ func FetchRange(ctx context.Context, client *ethclient.Client, address common.Ad
 	return blockRange{start: low, end: latest}, nil
 }
 
-func LatestBlock(ctx context.Context, client *ethclient.Client) (uint64, error) {
+func latestBlock(ctx context.Context, client *ethclient.Client) (uint64, error) {
 	header, err := client.HeaderByNumber(ctx, nil)
 	if err != nil {
 		return 0, err

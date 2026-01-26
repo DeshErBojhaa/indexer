@@ -30,7 +30,5 @@ func main() {
 		log.Fatalf("Failed to create indexer: %v", err)
 	}
 
-	if err = indexer.Run(ctx, 1); err != nil {
-		log.Fatalf("Failed to run indexer: %v", err)
-	}
+	indexer.Run(ctx, 3)
 }

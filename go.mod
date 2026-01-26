@@ -2,7 +2,10 @@ module github.com/DeshErBojhaa/indexer
 
 go 1.25.6
 
-require github.com/ethereum/go-ethereum v1.16.8
+require (
+	github.com/ethereum/go-ethereum v1.16.8
+	go.etcd.io/bbolt v1.4.3
+)
 
 require (
 	github.com/Microsoft/go-winio v0.6.2 // indirect

@@ -5,16 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/big"
 	"sync"
 
+	"github.com/DeshErBojhaa/indexer/store"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
 )
-
-var RPCs = []string{
-	"https://sepolia.drpc.org",
-}
 
 type Indexer struct {
 	client     *ethclient.Client
@@ -30,14 +28,11 @@ type blockRange struct {
 }
 
 func New(ctx context.Context, client *ethclient.Client, addressStr string, topic string) (*Indexer, error) {
-	fmt.Printf("%+v\n", addressStr)
 	address := common.HexToAddress(addressStr)
 	ferchRange, err := FetchRange(ctx, client, address)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get deploy block height: %v", err)
 	}
-
-	fmt.Printf("%+v\n", ferchRange)
 
 	return &Indexer{
 		client:     client,
@@ -48,15 +43,55 @@ func New(ctx context.Context, client *ethclient.Client, addressStr string, topic
 	}, nil
 }
 
-func (idx *Indexer) Run(ctx context.Context, workerCount int) error {
+func (idx *Indexer) Run(ctx context.Context, workerCount int) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	rngCh := make(chan blockRange)
 	errCh := make(chan error, 1)
-	logsCh := make(chan []types.Log, workerCount)
+	recordsCh := make(chan []store.Record, workerCount)
 	defer close(errCh)
-	defer close(logsCh)
+	defer close(recordsCh)
+
+	rngCh := make(chan blockRange)
+
+	var wg sync.WaitGroup
+	for range workerCount {
+		wg.Go(func() {
+			for rng := range rngCh {
+				blockCache := make(map[uint64]*types.Block)
+				logs := idx.FetchLogs(ctx, rng.start, rng.end, errCh)
+				records := make([]store.Record, 0, len(logs))
+
+				for _, log := range logs {
+					var err error
+					block, ok := blockCache[log.BlockNumber]
+					if !ok {
+						block, err = idx.client.BlockByNumber(ctx, big.NewInt(int64(log.BlockNumber)))
+						if err != nil {
+							errCh <- fmt.Errorf("%w failed to get block: %v", ErrFatal, err)
+						}
+						blockCache[log.BlockNumber] = block
+					}
+					record := store.RecordFromLog(log, block)
+					records = append(records, record)
+				}
+				fmt.Printf("Unique Blocks in [%v-%v] => %+v\n", rng.start, rng.end, len(blockCache))
+				recordsCh <- records
+			}
+		})
+	}
+
+	go func() {
+		store := store.New()
+		defer store.Close()
+		store.SaveLog(recordsCh, idx.ferchRange.start, errCh)
+	}()
+
+	for from := idx.ferchRange.start; from < idx.ferchRange.end; from += uint64(idx.chunk) {
+		to := min(from+uint64(idx.chunk), idx.ferchRange.end)
+		rngCh <- blockRange{start: from, end: to}
+	}
+	close(rngCh)
 
 	go func() {
 		for err := range errCh {
@@ -68,29 +103,5 @@ func (idx *Indexer) Run(ctx context.Context, workerCount int) error {
 		}
 	}()
 
-	var wg sync.WaitGroup
-	for range workerCount {
-		wg.Go(func() {
-			for rng := range rngCh {
-				logs := idx.FetchLogs(ctx, rng.start, rng.end, errCh)
-				logsCh <- logs
-			}
-		})
-	}
-
-	go func() {
-		for logs := range logsCh {
-			for _, log := range logs {
-				fmt.Printf("Log: %+v %v\n", log.BlockNumber, log.Index)
-			}
-		}
-	}()
-
-	for from := idx.ferchRange.start; from < idx.ferchRange.end; from += uint64(idx.chunk) {
-		to := min(from+uint64(idx.chunk), idx.ferchRange.end)
-		rngCh <- blockRange{start: from, end: to}
-	}
-	close(rngCh)
 	wg.Wait()
-	return nil
 }
