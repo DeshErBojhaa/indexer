@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
-	"math/big"
 
-	"github.com/ethereum/go-ethereum/common"
+	"github.com/DeshErBojhaa/indexer/indexer"
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
@@ -17,7 +15,6 @@ const (
 
 var RPCs = []string{
 	"https://sepolia.drpc.org",
-	"https://base-sepolia.drpc.org",
 }
 
 func main() {
@@ -26,51 +23,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to connect to Ethereum client: %v", err)
 	}
+	defer client.Close()
 
-	address := common.HexToAddress(contractAddress)
-	deployBlockHeight, err := DeployBlockHeight(ctx, client, address)
+	indexer, err := indexer.New(ctx, client, contractAddress, topic)
 	if err != nil {
-		log.Fatalf("Failed to get deploy block height: %v", err)
-	}
-	fmt.Printf("Deploy block height: %d\n", deployBlockHeight)
-}
-
-func DeployBlockHeight(ctx context.Context, client *ethclient.Client, address common.Address) (uint64, error) {
-	latest, err := LatestBlock(ctx, client)
-	if err != nil {
-		return 0, err
+		log.Fatalf("Failed to create indexer: %v", err)
 	}
 
-	code, err := client.CodeAt(ctx, address, nil)
-	if err != nil {
-		return 0, err
+	if err = indexer.Run(ctx, 1); err != nil {
+		log.Fatalf("Failed to run indexer: %v", err)
 	}
-
-	if len(code) == 0 {
-		return 0, fmt.Errorf("no code at latest block %d", latest)
-	}
-
-	low, high := uint64(0), latest
-	for low < high {
-		mid := (low + high) / 2
-		code, err := client.CodeAt(ctx, address, big.NewInt(int64(mid)))
-		if err != nil {
-			return 0, err
-		}
-
-		if len(code) == 0 {
-			low = mid + 1
-			continue
-		}
-		high = mid
-	}
-	return low, nil
-}
-
-func LatestBlock(ctx context.Context, client *ethclient.Client) (uint64, error) {
-	header, err := client.HeaderByNumber(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	return header.Number.Uint64(), nil
 }
