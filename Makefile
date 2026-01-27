@@ -5,7 +5,7 @@ TAG ?= latest
 DOCKERFILE ?= Dockerfile
 DOCKER_RUN_FLAGS ?= --rm -v "$(PWD)":/data -w /data
 
-.PHONY: build test run run-print clean docker-build docker-run docker-run-print
+.PHONY: build test lint run run-print clean docker-build docker-run docker-run-print
 
 build:
 	mkdir -p $(BIN_DIR)
@@ -13,6 +13,15 @@ build:
 
 test:
 	go test ./...
+
+lint:
+	@fmt_out=$$(gofmt -l .); \
+	if [ -n "$$fmt_out" ]; then \
+		echo "gofmt needed on:"; \
+		echo "$$fmt_out"; \
+		exit 1; \
+	fi
+	go vet ./...
 
 run: build
 	./$(BIN_DIR)/$(BINARY)
