@@ -27,11 +27,11 @@ type blockRange struct {
 	end   int64
 }
 
-func New(ctx context.Context, client *ethclient.Client, addressStr string, topic string) (*Indexer, error) {
+func New(ctx context.Context, client *ethclient.Client, addressStr string, topic string) *Indexer {
 	address := common.HexToAddress(addressStr)
 	ferchRange, err := FetchRange(ctx, client, address)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get deploy block height: %v", err)
+		log.Fatalf("Failed to get deploy block height: %v", err)
 	}
 
 	return &Indexer{
@@ -40,10 +40,10 @@ func New(ctx context.Context, client *ethclient.Client, addressStr string, topic
 		topic:      common.HexToHash(topic),
 		ferchRange: ferchRange,
 		chunk:      10000,
-	}, nil
+	}
 }
 
-func (idx *Indexer) Run(ctx context.Context, workerCount int) {
+func (idx *Indexer) Run(ctx context.Context, workerCount int, db *store.DB) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -55,8 +55,9 @@ func (idx *Indexer) Run(ctx context.Context, workerCount int) {
 	rngCh := make(chan blockRange)
 
 	var wg sync.WaitGroup
-	for range workerCount {
+	for id := range workerCount {
 		wg.Go(func() {
+			id := id
 			for rng := range rngCh {
 				logs := idx.FetchLogs(ctx, rng.start, rng.end, errCh)
 				headerCache := make(map[int64]*types.Header)
@@ -72,10 +73,14 @@ func (idx *Indexer) Run(ctx context.Context, workerCount int) {
 						}
 						headerCache[int64(log.BlockNumber)] = header
 					}
+					if header == nil || header.Time == 0 {
+						fmt.Printf("failed to get block header: %v", log.BlockNumber)
+					}
 					record := store.RecordFromLog(log, header)
 					records = append(records, record)
 				}
 
+				log.Printf("worker %d: fetched %d records for blocks [%d - %d]", id, len(records), rng.start, rng.end)
 				for blk := rng.start; blk < rng.end; blk++ {
 					_, ok := headerCache[blk]
 					if ok {
@@ -89,9 +94,7 @@ func (idx *Indexer) Run(ctx context.Context, workerCount int) {
 	}
 
 	go func() {
-		store := store.New()
-		defer store.Close()
-		store.SaveLog(recordsCh, uint64(idx.ferchRange.start), errCh)
+		db.SaveLog(recordsCh, uint64(idx.ferchRange.start), errCh)
 	}()
 
 	for from := idx.ferchRange.start; from <= idx.ferchRange.end; from += idx.chunk {

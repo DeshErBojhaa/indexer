@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log"
 
 	"github.com/DeshErBojhaa/indexer/indexer"
+	"github.com/DeshErBojhaa/indexer/store"
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
@@ -19,16 +21,33 @@ var RPCs = []string{
 
 func main() {
 	ctx := context.Background()
+	print := flag.Bool("print", false, "print records after ingest")
+	flag.Parse()
 	client, err := ethclient.DialContext(ctx, RPCs[0])
 	if err != nil {
 		log.Fatalf("Failed to connect to Ethereum client: %v", err)
 	}
 	defer client.Close()
 
-	indexer, err := indexer.New(ctx, client, contractAddress, topic)
-	if err != nil {
-		log.Fatalf("Failed to create indexer: %v", err)
-	}
+	indexer := indexer.New(ctx, client, contractAddress, topic)
+	db := store.New()
+	indexer.Run(ctx, 3, db)
 
-	indexer.Run(ctx, 3)
+	if *print {
+		total, err := db.Count()
+		if err != nil {
+			log.Fatalf("Failed to count records: %v", err)
+		}
+		log.Printf("Total records: %d", total)
+		for i := uint64(0); i < min(total, 10); i++ {
+			record, err := db.Get(i)
+			if err != nil {
+				log.Fatalf("Failed to get record: %v", err)
+			}
+			log.Printf("Record [%d]: %d %d %d", i, record.BlockNumber, record.BlockTime, record.LogIndex)
+		}
+	}
+	if err := db.Close(); err != nil {
+		log.Fatalf("Failed to close database: %v", err)
+	}
 }

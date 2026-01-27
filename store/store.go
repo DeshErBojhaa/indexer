@@ -1,63 +1,139 @@
 package store
 
 import (
+	"encoding/binary"
+	"fmt"
 	"log"
 
-	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.etcd.io/bbolt"
 )
 
-type store struct {
+const (
+	recordsBucket = "records"
+	indexBucket   = "index"
+	nextIndexKey  = "nextIndex"
+)
+
+type DB struct {
 	db *bbolt.DB
 }
 
-type Record struct {
-	BlockNumber uint64
-	BlockTime   uint64
-	LogIndex    uint
-	TxHash      [common.HashLength]byte
-	ParentHash  [common.HashLength]byte
-	InfoRoot    [common.HashLength]byte
-}
-
-func RecordFromLog(log types.Log, header *types.Header) Record {
-	return Record{
-		BlockNumber: log.BlockNumber,
-		BlockTime:   header.Time,
-		LogIndex:    log.Index,
-		TxHash:      log.TxHash,
-		ParentHash:  header.ParentHash,
-		InfoRoot:    common.Hash(log.Data),
-	}
-}
-
-func New() *store {
-	db, err := bbolt.Open("store.db", 0600, nil)
+func New() *DB {
+	db, err := bbolt.Open("indexer.db", 0600, nil)
 	if err != nil {
 		log.Fatalf("Failed to open store: %v", err)
 	}
-	return &store{db: db}
+
+	if err := db.Update(func(tx *bbolt.Tx) error {
+		if _, err := tx.CreateBucketIfNotExists([]byte(recordsBucket)); err != nil {
+			return err
+		}
+
+		indexBucket, err := tx.CreateBucketIfNotExists([]byte(indexBucket))
+		if err != nil {
+			return err
+		}
+
+		if indexBucket.Get([]byte(nextIndexKey)) == nil {
+			return indexBucket.Put([]byte(nextIndexKey), encodeUint64(0))
+		}
+		return nil
+	}); err != nil {
+		_ = db.Close()
+		log.Fatalf("Failed to initialize store: %v", err)
+	}
+
+	return &DB{db: db}
 }
 
-func (s *store) Close() error {
-	return s.db.Close()
+func (db *DB) Close() error {
+	return db.db.Close()
 }
 
-func (s *store) SaveLog(recordsCh <-chan []Record, blockNumber uint64, errCh chan<- error) {
+func (db *DB) SaveLog(recordsCh <-chan []Record, blockNumber uint64, errCh chan<- error) {
 	blockRecords := make(map[uint64][]Record)
 	for records := range recordsCh {
+		blocksByRecords := make(map[uint64][]uint64)
 		for _, record := range records {
 			blockRecords[record.BlockNumber] = append(blockRecords[record.BlockNumber], record)
 		}
 
 		for {
-			_, ok := blockRecords[blockNumber]
+			records, ok := blockRecords[blockNumber]
 			if !ok {
 				break
 			}
+			validRecords := make([]Record, 0, len(records))
+			for _, record := range records {
+				if record.BlockTime == 0 {
+					continue
+				}
+				validRecords = append(validRecords, record)
+			}
+			if err := db.PersistRecords(validRecords); err != nil {
+				errCh <- err
+				return
+			}
+			blocksByRecords[uint64(len(validRecords))] = append(blocksByRecords[uint64(len(validRecords))], blockNumber)
 			delete(blockRecords, blockNumber)
 			blockNumber++
 		}
+		for records, blocks := range blocksByRecords {
+			if records == 0 {
+				continue
+			}
+			log.Printf("\tDB: Persisted %d records for %d blocks: %v...\n", records, len(blocks), blocks[:min(4, len(blocks))])
+		}
 	}
+}
+
+func (db *DB) PersistRecords(validRecords []Record) error {
+	if len(validRecords) == 0 {
+		return nil
+	}
+
+	return db.db.Update(func(tx *bbolt.Tx) error {
+		recordsBucket := tx.Bucket([]byte(recordsBucket))
+		indexBucket := tx.Bucket([]byte(indexBucket))
+
+		currentBytes := indexBucket.Get([]byte(nextIndexKey))
+		index := binary.BigEndian.Uint64(currentBytes)
+		for _, record := range validRecords {
+			key := encodeUint64(index)
+			if err := recordsBucket.Put(key, record.Serialize()); err != nil {
+				return err
+			}
+			index++
+		}
+		return indexBucket.Put([]byte(nextIndexKey), encodeUint64(index))
+	})
+}
+
+func (db *DB) Get(index uint64) (Record, error) {
+	var record Record
+	err := db.db.View(func(tx *bbolt.Tx) error {
+		recordsBucket := tx.Bucket([]byte(recordsBucket))
+		data := recordsBucket.Get(encodeUint64(index))
+		if data == nil {
+			return fmt.Errorf("record not found")
+		}
+		decoded, err := DeserializeRecord(data)
+		if err != nil {
+			return err
+		}
+		record = decoded
+		return nil
+	})
+	return record, err
+}
+
+func (db *DB) Count() (uint64, error) {
+	var total uint64
+	err := db.db.View(func(tx *bbolt.Tx) error {
+		indexBucket := tx.Bucket([]byte(indexBucket))
+		index := indexBucket.Get([]byte(nextIndexKey))
+		total = binary.BigEndian.Uint64(index)
+		return nil
+	})
+	return total, err
 }

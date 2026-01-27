@@ -97,7 +97,7 @@ func FetchRange(ctx context.Context, client *ethclient.Client, address common.Ad
 	// 	high = mid
 	// }
 	// return blockRange{start: low, end: latest}, nil // TODO: Uncomment me
-	return blockRange{start: 5157692, end: 9157692}, nil // TODO: Remove this
+	return blockRange{start: 5157692, end: 5957692}, nil // TODO: Remove this
 }
 
 // func latestBlock(ctx context.Context, client *ethclient.Client) (uint64, error) {
