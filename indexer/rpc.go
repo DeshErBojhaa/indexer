@@ -20,7 +20,7 @@ var ErrFatal = errors.New("fatal error")
 // It returns the logs sorted by block number and log index.
 //
 // TODO: Move client out of indexer so that we can use different client for different RPCs.
-func (idx *Indexer) FetchLogs(ctx context.Context, from, to int64, errCh chan<- error) []types.Log {
+func (idx *Indexer) FetchLogs(ctx context.Context, client *ethclient.Client, from, to int64, errCh chan<- error) []types.Log {
 	var (
 		logs []types.Log
 		err  error
@@ -30,7 +30,7 @@ func (idx *Indexer) FetchLogs(ctx context.Context, from, to int64, errCh chan<- 
 	baseDelay := 500 // milliseconds
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		logs, err = idx.client.FilterLogs(ctx, ethereum.FilterQuery{
+		logs, err = client.FilterLogs(ctx, ethereum.FilterQuery{
 			FromBlock: big.NewInt(from),
 			ToBlock:   big.NewInt(to),
 			Addresses: []common.Address{idx.address},

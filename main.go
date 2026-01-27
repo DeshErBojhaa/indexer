@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 
 	"github.com/DeshErBojhaa/indexer/indexer"
@@ -15,23 +16,39 @@ const (
 	topic           = "0x3e54d0825ed78523037d00a81759237eb436ce774bd546993ee67a1b67b6e766"
 )
 
-var RPCs = []string{
-	"https://sepolia.drpc.org",
+type endpoints struct {
+	URL        string
+	numWorkers int
+	id         string
+}
+
+var RPCs = []endpoints{
+	{"https://sepolia.drpc.org", 3, "drpc🟩"},
+	{"https://ethereum-sepolia-rpc.publicnode.com", 3, "pubn🟦"},
+	// {"https://rpc2.sepolia.org", 1, " rpc2🟥"}, // Unrliable data
+	// {"https://rpc.sepolia.org", 1, " rpc🟥"},   // Unrliable data
 }
 
 func main() {
 	ctx := context.Background()
 	print := flag.Bool("print", false, "print records after ingest")
 	flag.Parse()
-	client, err := ethclient.DialContext(ctx, RPCs[0])
-	if err != nil {
-		log.Fatalf("Failed to connect to Ethereum client: %v", err)
-	}
-	defer client.Close()
 
-	indexer := indexer.New(ctx, client, contractAddress, topic)
+	workers := make([]indexer.Worker, 0)
+	for _, endpoint := range RPCs {
+		for i := 0; i < endpoint.numWorkers; i++ {
+			client, err := ethclient.DialContext(ctx, endpoint.URL)
+			if err != nil {
+				log.Fatalf("Failed to connect to Ethereum client: %v", err)
+			}
+			defer client.Close()
+			workers = append(workers, indexer.Worker{Client: client, ID: fmt.Sprintf("%s-%d", endpoint.id, i)})
+		}
+	}
+
+	indexer := indexer.New(ctx, workers[0].Client, contractAddress, topic)
 	db := store.New()
-	indexer.Run(ctx, 3, db)
+	indexer.Run(ctx, workers, db)
 
 	if *print {
 		total, err := db.Count()
