@@ -1,7 +1,6 @@
 # Indexer
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/DeshErBojhaa/indexer.svg)](https://pkg.go.dev/github.com/DeshErBojhaa/indexer)
-[![Go Report Card](https://goreportcard.com/badge/github.com/DeshErBojhaa/indexer)](https://goreportcard.com/report/github.com/DeshErBojhaa/indexer)
 [![CI](https://github.com/DeshErBojhaa/indexer/actions/workflows/ci.yml/badge.svg)](https://github.com/DeshErBojhaa/indexer/actions/workflows/ci.yml)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/DeshErBojhaa/indexer)](https://github.com/DeshErBojhaa/indexer/blob/main/go.mod)
 
