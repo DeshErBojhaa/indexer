@@ -87,6 +87,8 @@ Key files:
 - Take work from slow running/ non responsive RPC(s)
 - Batch update on DB
 - Resume from where it left [enabled by a flag]
+- Proper handling of OS interop and implement shutdown
+- Revisit how errors are propagated
 
 Reliability:
 

@@ -50,6 +50,17 @@ func (db *DB) Close() error {
 	return db.db.Close()
 }
 
+// SaveLog consumes a channel of record slices and persists records to the database in block order.
+//
+// How ordering is maintained:
+// - The function buffers incoming slices of records (from multiple workers) in a map, grouping them by block number.
+// - For each block, the function waits until it has seen all records with a specific BlockNumber.
+// - Starting from the provided lowest blockNumber, it persists valid records block by block, in strictly ascending order (blockNumber++). 
+//   It will not persist block N+1 until all records for block N have been processed.
+// - Records with incomplete header enrichment (BlockTime == 0) are filtered out before being persisted, ensuring only complete records are stored.
+// - After persisting, it removes the block from the buffer and proceeds to the next block, guaranteeing deterministic order in the database.
+//
+// This approach ensures that blocks are written to the database with logs in canonical order, even if workers supply blocks out-of-order.
 func (db *DB) SaveLog(recordsCh <-chan []Record, blockNumber uint64, errCh chan<- error) {
 	blockRecords := make(map[uint64][]Record)
 	for records := range recordsCh {

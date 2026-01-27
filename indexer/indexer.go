@@ -46,6 +46,14 @@ func New(ctx context.Context, client *ethclient.Client, addressStr string, topic
 	}
 }
 
+// Indexer provides methods to index Ethereum logs for a specific address and topic over a range of blocks.
+// It manages dividing the block range into chunks and distributes the work among a set of workers.
+// Each worker fetches logs within assigned block ranges, adds block headers, and writes
+// processed records to the provided store.DB instance.
+//
+// Run launches the indexing process. It coordinates multiple workers to fetch and process logs concurrently.
+// Each worker loops over assigned block ranges, fetches logs for its range, retrieves corresponding block
+// headers, constructs records, and sends them to the records channel for database insertion.
 func (idx *Indexer) Run(ctx context.Context, workers []Worker, db *store.DB) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
