@@ -1,5 +1,10 @@
 # Indexer
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/DeshErBojhaa/indexer.svg)](https://pkg.go.dev/github.com/DeshErBojhaa/indexer)
+[![Go Report Card](https://goreportcard.com/badge/github.com/DeshErBojhaa/indexer)](https://goreportcard.com/report/github.com/DeshErBojhaa/indexer)
+[![CI](https://github.com/DeshErBojhaa/indexer/actions/workflows/ci.yml/badge.svg)](https://github.com/DeshErBojhaa/indexer/actions/workflows/ci.yml)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/DeshErBojhaa/indexer)](https://github.com/DeshErBojhaa/indexer/blob/main/go.mod)
+
 This is a small Go indexer that fetches Ethereum event logs for a single
 contract/topic on Sepolia, enriches them with block headers, and persists
 compact records into a local `bbolt` database (`indexer.db`).
