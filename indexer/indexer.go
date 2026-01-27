@@ -50,7 +50,7 @@ func (idx *Indexer) Run(ctx context.Context, workers []Worker, db *store.DB) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	errCh := make(chan error, 1)
+	errCh := make(chan error)
 	recordsCh := make(chan []store.Record, len(workers))
 	defer close(errCh)
 	defer close(recordsCh)
@@ -77,8 +77,8 @@ func (idx *Indexer) Run(ctx context.Context, workers []Worker, db *store.DB) {
 						}
 						headerCache[int64(log.BlockNumber)] = header
 					}
-					if header == nil || header.Time == 0 {
-						fmt.Printf("failed to get block header: %v", log.BlockNumber)
+					if header == nil {
+						fmt.Printf("failed to get block header: %v\n", log.BlockNumber)
 					}
 					record := store.RecordFromLog(log, header)
 					records = append(records, record)
@@ -110,6 +110,7 @@ func (idx *Indexer) Run(ctx context.Context, workers []Worker, db *store.DB) {
 	go func() {
 		for err := range errCh {
 			if errors.Is(err, ErrFatal) {
+				log.Printf("Fatal error: %v", err)
 				cancel()
 				return
 			}
