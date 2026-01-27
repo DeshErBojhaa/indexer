@@ -44,7 +44,7 @@ func main() {
 			if err != nil {
 				log.Fatalf("Failed to get record: %v", err)
 			}
-			log.Printf("Record [%d]: %d %d %d", i, record.BlockNumber, record.BlockTime, record.LogIndex)
+			log.Printf("Record [%d]: Block=%d Time=%d LogIndex=%d", i, record.BlockNumber, record.BlockTime, record.LogIndex)
 		}
 	}
 	if err := db.Close(); err != nil {

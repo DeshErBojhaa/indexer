@@ -8,7 +8,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 )
 
-const recordSize = 116 // 8 + 8 + 4 + 32 + 32 + 32
+const RecordSize = 116 // 8 + 8 + 4 + 32 + 32 + 32
 
 type Record struct {
 	BlockNumber uint64
@@ -31,7 +31,7 @@ func RecordFromLog(log types.Log, header *types.Header) Record {
 }
 
 func (r *Record) Serialize() []byte {
-	bytes := make([]byte, recordSize)
+	bytes := make([]byte, RecordSize)
 	offset := 0
 	binary.BigEndian.PutUint64(bytes[offset:], r.BlockNumber)
 	offset += 8
@@ -49,8 +49,8 @@ func (r *Record) Serialize() []byte {
 }
 
 func DeserializeRecord(data []byte) (Record, error) {
-	if len(data) != recordSize {
-		return Record{}, fmt.Errorf("unexpected record size: %d != %d", len(data), recordSize)
+	if len(data) != RecordSize {
+		return Record{}, fmt.Errorf("unexpected record size: %d != %d", len(data), RecordSize)
 	}
 
 	var record Record
