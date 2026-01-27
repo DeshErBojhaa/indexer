@@ -20,7 +20,7 @@ var ErrFatal = errors.New("fatal error")
 // It returns the logs sorted by block number and log index.
 //
 // TODO: Move client out of indexer so that we can use different client for different RPCs.
-func (idx *Indexer) FetchLogs(ctx context.Context, from, to uint64, errCh chan<- error) []types.Log {
+func (idx *Indexer) FetchLogs(ctx context.Context, from, to int64, errCh chan<- error) []types.Log {
 	var (
 		logs []types.Log
 		err  error
@@ -31,8 +31,8 @@ func (idx *Indexer) FetchLogs(ctx context.Context, from, to uint64, errCh chan<-
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		logs, err = idx.client.FilterLogs(ctx, ethereum.FilterQuery{
-			FromBlock: big.NewInt(int64(from)),
-			ToBlock:   big.NewInt(int64(to)),
+			FromBlock: big.NewInt(from),
+			ToBlock:   big.NewInt(to),
 			Addresses: []common.Address{idx.address},
 			Topics:    [][]common.Hash{{idx.topic}},
 		})
@@ -68,41 +68,42 @@ func (idx *Indexer) FetchLogs(ctx context.Context, from, to uint64, errCh chan<-
 }
 
 func FetchRange(ctx context.Context, client *ethclient.Client, address common.Address) (blockRange, error) {
-	latest, err := latestBlock(ctx, client)
-	if err != nil {
-		return blockRange{}, err
-	}
+	// latest, err := latestBlock(ctx, client)
+	// if err != nil {
+	// 	return blockRange{}, err
+	// }
 
-	code, err := client.CodeAt(ctx, address, nil)
-	if err != nil {
-		return blockRange{}, err
-	}
+	// code, err := client.CodeAt(ctx, address, nil)
+	// if err != nil {
+	// 	return blockRange{}, err
+	// }
 
-	if len(code) == 0 {
-		return blockRange{}, fmt.Errorf("no code at latest block %d", latest)
-	}
+	// if len(code) == 0 {
+	// 	return blockRange{}, fmt.Errorf("no code at latest block %d", latest)
+	// }
 
-	low, high := uint64(0), latest
-	for low < high {
-		mid := (low + high) / 2
-		code, err := client.CodeAt(ctx, address, big.NewInt(int64(mid)))
-		if err != nil {
-			return blockRange{}, err
-		}
+	// low, high := uint64(0), latest
+	// for low < high {
+	// 	mid := (low + high) / 2
+	// 	code, err := client.CodeAt(ctx, address, big.NewInt(int64(mid)))
+	// 	if err != nil {
+	// 		return blockRange{}, err
+	// 	}
 
-		if len(code) == 0 {
-			low = mid + 1
-			continue
-		}
-		high = mid
-	}
-	return blockRange{start: low, end: latest}, nil
+	// 	if len(code) == 0 {
+	// 		low = mid + 1
+	// 		continue
+	// 	}
+	// 	high = mid
+	// }
+	// return blockRange{start: low, end: latest}, nil // TODO: Uncomment me
+	return blockRange{start: 5157692, end: 9157692}, nil // TODO: Remove this
 }
 
-func latestBlock(ctx context.Context, client *ethclient.Client) (uint64, error) {
-	header, err := client.HeaderByNumber(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	return header.Number.Uint64(), nil
-}
+// func latestBlock(ctx context.Context, client *ethclient.Client) (uint64, error) {
+// 	header, err := client.HeaderByNumber(ctx, nil)
+// 	if err != nil {
+// 		return 0, err
+// 	}
+// 	return header.Number.Uint64(), nil
+// }

@@ -1,7 +1,6 @@
 package store
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -22,13 +21,13 @@ type Record struct {
 	InfoRoot    [common.HashLength]byte
 }
 
-func RecordFromLog(log types.Log, block *types.Block) Record {
+func RecordFromLog(log types.Log, header *types.Header) Record {
 	return Record{
 		BlockNumber: log.BlockNumber,
-		BlockTime:   block.Time(),
+		BlockTime:   header.Time,
 		LogIndex:    log.Index,
 		TxHash:      log.TxHash,
-		ParentHash:  block.ParentHash(),
+		ParentHash:  header.ParentHash,
 		InfoRoot:    common.Hash(log.Data),
 	}
 }
@@ -46,22 +45,17 @@ func (s *store) Close() error {
 }
 
 func (s *store) SaveLog(recordsCh <-chan []Record, blockNumber uint64, errCh chan<- error) {
-	fmt.Printf("SaveLog. Initial Block Number: %v\n", blockNumber)
 	blockRecords := make(map[uint64][]Record)
 	for records := range recordsCh {
-		fmt.Printf("SaveLog. Received: %v Records\n", len(records))
 		for _, record := range records {
 			blockRecords[record.BlockNumber] = append(blockRecords[record.BlockNumber], record)
 		}
-		for k, val := range blockRecords {
-			fmt.Printf("\tSaveLog. Block: %+v Has: %+v Logs\n", k, len(val))
-		}
+
 		for {
-			records, ok := blockRecords[blockNumber]
+			_, ok := blockRecords[blockNumber]
 			if !ok {
 				break
 			}
-			fmt.Printf("Handled Block %v [Records: %v]           Cache Length: %v\n", blockNumber, len(records), len(blockRecords))
 			delete(blockRecords, blockNumber)
 			blockNumber++
 		}

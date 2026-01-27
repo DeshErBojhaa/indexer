@@ -19,12 +19,12 @@ type Indexer struct {
 	address    common.Address
 	topic      common.Hash
 	ferchRange blockRange
-	chunk      uint16
+	chunk      int64
 }
 
 type blockRange struct {
-	start uint64
-	end   uint64
+	start int64
+	end   int64
 }
 
 func New(ctx context.Context, client *ethclient.Client, addressStr string, topic string) (*Indexer, error) {
@@ -58,24 +58,31 @@ func (idx *Indexer) Run(ctx context.Context, workerCount int) {
 	for range workerCount {
 		wg.Go(func() {
 			for rng := range rngCh {
-				blockCache := make(map[uint64]*types.Block)
 				logs := idx.FetchLogs(ctx, rng.start, rng.end, errCh)
-				records := make([]store.Record, 0, len(logs))
+				headerCache := make(map[int64]*types.Header)
+				records := make([]store.Record, 0, idx.chunk)
 
 				for _, log := range logs {
 					var err error
-					block, ok := blockCache[log.BlockNumber]
+					header, ok := headerCache[int64(log.BlockNumber)]
 					if !ok {
-						block, err = idx.client.BlockByNumber(ctx, big.NewInt(int64(log.BlockNumber)))
+						header, err = idx.client.HeaderByNumber(ctx, big.NewInt(int64(log.BlockNumber)))
 						if err != nil {
 							errCh <- fmt.Errorf("%w failed to get block: %v", ErrFatal, err)
 						}
-						blockCache[log.BlockNumber] = block
+						headerCache[int64(log.BlockNumber)] = header
 					}
-					record := store.RecordFromLog(log, block)
+					record := store.RecordFromLog(log, header)
 					records = append(records, record)
 				}
-				fmt.Printf("Unique Blocks in [%v-%v] => %+v\n", rng.start, rng.end, len(blockCache))
+
+				for blk := rng.start; blk < rng.end; blk++ {
+					_, ok := headerCache[blk]
+					if ok {
+						continue
+					}
+					records = append(records, store.Record{BlockNumber: uint64(blk)})
+				}
 				recordsCh <- records
 			}
 		})
@@ -84,11 +91,11 @@ func (idx *Indexer) Run(ctx context.Context, workerCount int) {
 	go func() {
 		store := store.New()
 		defer store.Close()
-		store.SaveLog(recordsCh, idx.ferchRange.start, errCh)
+		store.SaveLog(recordsCh, uint64(idx.ferchRange.start), errCh)
 	}()
 
-	for from := idx.ferchRange.start; from < idx.ferchRange.end; from += uint64(idx.chunk) {
-		to := min(from+uint64(idx.chunk), idx.ferchRange.end)
+	for from := idx.ferchRange.start; from <= idx.ferchRange.end; from += idx.chunk {
+		to := min(from+idx.chunk, idx.ferchRange.end)
 		rngCh <- blockRange{start: from, end: to}
 	}
 	close(rngCh)
